@@ -1,6 +1,8 @@
-const LASTFM_USER = "kapsiv";
-const LASTFM_API_KEY = "683650a829cee53959e8d505e8841726";
-const LASTFM_ENDPOINT = "https://ws.audioscrobbler.com/2.0/";
+import {
+  fetchNowPlayingTrack,
+  fetchRecentTracks,
+} from "../utils/listenBrainz.js";
+
 const WORLD_GEOJSON_URL = "https://raw.githubusercontent.com/holtzy/D3-graph-gallery/master/DATA/world.geojson";
 
 const countryAliases = {
@@ -372,48 +374,6 @@ function isMobileLayout() {
       });
       return out;
     });
-  }
-
-  async function fetchNowPlayingTrack() {
-    const url = `${LASTFM_ENDPOINT}?method=user.getrecenttracks&user=${encodeURIComponent(LASTFM_USER)}&api_key=${LASTFM_API_KEY}&format=json&limit=1`;
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    const data = await res.json();
-    const trackData = data?.recenttracks?.track;
-    if (!trackData) return null;
-    const track = Array.isArray(trackData) ? trackData[0] : trackData;
-
-    const title = track?.name || "";
-    const artist = track?.artist?.["#text"] || "";
-    const album = track?.album?.["#text"] || "";
-    const images = track?.image || [];
-    const imageUrl = images.length ? images[images.length - 1]?.["#text"] || "" : "";
-    const isNowPlaying = track?.["@attr"]?.nowplaying === "true";
-
-    if (!title || !artist) return null;
-    return { title, artist, album, imageUrl, isNowPlaying };
-  }
-
-  async function fetchRecentTracks(limit = 11) {
-    const url = `${LASTFM_ENDPOINT}?method=user.getrecenttracks&user=${encodeURIComponent(LASTFM_USER)}&api_key=${LASTFM_API_KEY}&format=json&limit=${limit}`;
-    const res = await fetch(url);
-    if (!res.ok) return [];
-    const data = await res.json();
-    const tracksData = data?.recenttracks?.track;
-    if (!tracksData) return [];
-    const arr = Array.isArray(tracksData) ? tracksData : [tracksData];
-    return arr
-      .map((track) => {
-        const images = track?.image || [];
-        return {
-          title: track?.name || "",
-          artist: track?.artist?.["#text"] || "",
-          album: track?.album?.["#text"] || "",
-          imageUrl: images.length ? images[images.length - 1]?.["#text"] || "" : "",
-          isNowPlaying: track?.["@attr"]?.nowplaying === "true",
-        };
-      })
-      .filter((t) => t.title && t.artist);
   }
 
   async function getNowPlayingTrack() {
@@ -3434,7 +3394,7 @@ function isMobileLayout() {
     const overlay = modal.querySelector("#reflectiv-loading-overlay");
     const loadingText = modal.querySelector("#reflectiv-loading-main");
     if (overlay) overlay.classList.add("visible");
-    if (loadingText) loadingText.textContent = "loading last.fm data...";
+    if (loadingText) loadingText.textContent = "loading listenbrainz data...";
 
     bindReflectivControls(modal);
 

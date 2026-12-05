@@ -108,7 +108,7 @@
   ],
   "crons": [
     {
-      "path": "/api/lastfm-ingest",
+      "path": "/api/listenbrainz-ingest",
       "schedule": "0 6 * * *"
     },
     {

@@ -17,12 +17,10 @@ import { createActivFeature } from './features/activFeature.js';
 import { createSleepZsFeature } from './features/sleepZsFeature.js';
 import { createModalManager } from './ui/modalManager.js';
 import { createFabManager } from './ui/fabManager.js';
+import { fetchNowPlayingTrack } from './utils/listenBrainz.js';
 
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
-const LASTFM_USER = "kapsiv";
-const LASTFM_API_KEY = "683650a829cee53959e8d505e8841726";
-const LASTFM_ENDPOINT = "https://ws.audioscrobbler.com/2.0/";
 const MOBILE_BREAKPOINT = 760;
 const MOBILE_VIEWPORT_INSET = 12;
 const MOBILE_LITE_LAUNCHER_IDS = ["work", "reflectiv", "about", "logo", "faq"];
@@ -138,24 +136,6 @@ function initDataPipelineKeyHighlights(svg) {
     triggerElement.addEventListener("mouseleave", (event) => maybeClearHighlight(event, triggerId));
     triggerElement.addEventListener("blur", (event) => maybeClearHighlight(event, triggerId));
   });
-}
-
-async function fetchNowPlayingTrack() {
-  const url = `${LASTFM_ENDPOINT}?method=user.getrecenttracks&user=${encodeURIComponent(LASTFM_USER)}&api_key=${LASTFM_API_KEY}&format=json&limit=1`;
-  const res = await fetch(url);
-  if (!res.ok) return null;
-  const data = await res.json();
-  const trackData = data?.recenttracks?.track;
-  if (!trackData) return null;
-  const track = Array.isArray(trackData) ? trackData[0] : trackData;
-  const title = track?.name || "";
-  const artist = track?.artist?.["#text"] || "";
-  const album = track?.album?.["#text"] || "";
-  const images = track?.image || [];
-  const imageUrl = images.length ? images[images.length - 1]?.["#text"] || "" : "";
-  const isNowPlaying = track?.["@attr"]?.nowplaying === "true";
-  if (!title || !artist) return null;
-  return { title, artist, album, imageUrl, isNowPlaying };
 }
 
 if (import.meta.env.PROD) {
