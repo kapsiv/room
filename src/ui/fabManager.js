@@ -387,7 +387,8 @@ export function createFabManager({
         }
         if (!track || !track.title) return;
         const descriptor = track.artist || track.album || "";
-        const label = track.isNowPlaying ? "now playing" : "last listened to";
+        const label = track.isNowPlaying ? "now playing"
+          : track.fromArchive ? "last saved listen" : "last listened to";
         nowPlayingText = `${label}: ${track.title}${descriptor ? ` - ${descriptor}` : ""}`;
         nowPlayingPayload = track;
         nowPlayingActive = true;

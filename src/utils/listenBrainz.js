@@ -1,5 +1,4 @@
-const LISTENBRAINZ_USER = "kapsiv";
-const LISTENBRAINZ_API_ROOT = "https://api.listenbrainz.org/1";
+let pendingSnapshot;
 const coverArtCache = new Map();
 const coverArtOverrides = new Map([
   [
@@ -62,34 +61,24 @@ async function addFallbackCoverArt(track) {
   return imageUrl ? { ...track, imageUrl } : track;
 }
 
-async function fetchListens(path) {
-  const res = await fetch(`${LISTENBRAINZ_API_ROOT}${path}`, {
-    cache: "no-store",
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!res.ok) {
-    throw new Error(`ListenBrainz request failed: ${res.status}`);
-  }
-
-  if (!res.headers.get("content-type")?.includes("application/json")) {
-    throw new Error("ListenBrainz returned a non-JSON response");
-  }
-  const data = await res.json();
-  if (!Array.isArray(data?.payload?.listens)) {
-    throw new Error("ListenBrainz response is missing its listens array");
-  }
-  return data.payload.listens;
-}
-
-const userPath = `/user/${encodeURIComponent(LISTENBRAINZ_USER)}`;
-
-async function tryFetchListens(path) {
+async function loadSnapshot() {
   try {
-    return await fetchListens(`${userPath}${path}`);
+    const res = await fetch("/api/listenbrainz-live", {
+      signal: AbortSignal.timeout(8500),
+    });
+    if (!res.ok) throw new Error(`Listening data request failed: ${res.status}`);
+    return await res.json();
   } catch (error) {
     console.warn("ListenBrainz fetch failed:", error);
-    return null;
+    return {};
   }
+}
+
+function fetchSnapshot() {
+  pendingSnapshot ??= loadSnapshot().finally(() => {
+    pendingSnapshot = undefined;
+  });
+  return pendingSnapshot;
 }
 
 async function fetchSavedTracks() {
@@ -99,7 +88,9 @@ async function fetchSavedTracks() {
     });
     if (!res.ok) return [];
     const data = await res.json();
-    return Array.isArray(data?.tracks) ? data.tracks : [];
+    return Array.isArray(data?.tracks)
+      ? data.tracks.map((track) => ({ ...track, fromArchive: true }))
+      : [];
   } catch (error) {
     console.warn("Saved listens fetch failed:", error);
     return [];
@@ -107,11 +98,10 @@ async function fetchSavedTracks() {
 }
 
 export async function fetchNowPlayingTrack() {
-  const playingNow = await tryFetchListens("/playing-now");
+  const { playingNow, recent } = await fetchSnapshot();
   const current = mapListen(playingNow?.[0], true);
   if (current) return addFallbackCoverArt(current);
 
-  const recent = await tryFetchListens("/listens?count=1");
   const latest = mapListen(recent?.[0]);
   if (latest) return addFallbackCoverArt(latest);
   if (!playingNow || !recent) return (await fetchSavedTracks())[0] ?? null;
@@ -119,11 +109,8 @@ export async function fetchNowPlayingTrack() {
 }
 
 export async function fetchRecentTracks(limit = 11) {
-  const safeLimit = Math.max(1, Math.min(100, Number(limit) || 11));
-  const [playingNow, recent] = await Promise.all([
-    tryFetchListens("/playing-now"),
-    tryFetchListens(`/listens?count=${safeLimit}`),
-  ]);
+  const safeLimit = Math.max(1, Math.min(11, Number(limit) || 11));
+  const { playingNow, recent } = await fetchSnapshot();
 
   const tracks = [];
   const current = await addFallbackCoverArt(mapListen(playingNow?.[0], true));

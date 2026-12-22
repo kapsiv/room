@@ -2256,7 +2256,8 @@ function isMobileLayout() {
     const innerEl = modal.querySelector(".now-playing-inner");
     if (!textEls.length || !innerEl) return;
     if (labelEl) {
-      labelEl.textContent = track?.isNowPlaying ? "currently listening to:" : "last listened to:";
+      labelEl.textContent = track?.isNowPlaying ? "currently listening to:"
+        : track?.fromArchive ? "last saved listen:" : "last listened to:";
     }
     const value = track
       ? ` ${String(track.title).toLowerCase()} - ${String(track.artist).toLowerCase()}`
@@ -2291,7 +2292,8 @@ function isMobileLayout() {
       const previous = tracks.slice(1, 11);
 
       if (statusEl && current) {
-        statusEl.textContent = current.isNowPlaying ? "currently listening to" : "last listened to";
+        statusEl.textContent = current.isNowPlaying ? "currently listening to"
+          : current.fromArchive ? "last saved listen" : "last listened to";
         statusEl.hidden = false;
       }
       if (titleEl) titleEl.textContent = current?.title ? String(current.title).toLowerCase() : "not sure right now";
@@ -2349,7 +2351,8 @@ function isMobileLayout() {
     const artEl = modal.querySelector(".rnw-art");
     const artPlaceholderEl = modal.querySelector(".rnw-art-placeholder");
     if (labelEl) {
-      labelEl.textContent = track?.isNowPlaying ? "currently listening to" : "last listened to";
+      labelEl.textContent = track?.isNowPlaying ? "currently listening to"
+        : track?.fromArchive ? "last saved listen" : "last listened to";
     }
     if (titleEl) titleEl.textContent = track?.title || "not sure right now";
     if (artistEl) artistEl.textContent = track?.artist || "";
