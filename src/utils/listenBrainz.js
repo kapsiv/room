@@ -49,7 +49,10 @@ async function addFallbackCoverArt(track) {
 
   if (!coverArtCache.has(cacheKey)) {
     const params = new URLSearchParams({ artist: track.artist, release: track.album });
-    const lookup = fetch(`/api/musicbrainz-cover?${params}`, { cache: "force-cache" })
+    const lookup = fetch(`/api/musicbrainz-cover?${params}`, {
+      cache: "force-cache",
+      signal: AbortSignal.timeout(3000),
+    })
       .then(async (res) => (res.ok ? (await res.json())?.imageUrl || "" : ""))
       .catch(() => "");
     coverArtCache.set(cacheKey, lookup);
@@ -60,35 +63,73 @@ async function addFallbackCoverArt(track) {
 }
 
 async function fetchListens(path) {
-  const res = await fetch(`${LISTENBRAINZ_API_ROOT}${path}`, { cache: "no-store" });
+  const res = await fetch(`${LISTENBRAINZ_API_ROOT}${path}`, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(5000),
+  });
   if (!res.ok) {
     throw new Error(`ListenBrainz request failed: ${res.status}`);
   }
 
+  if (!res.headers.get("content-type")?.includes("application/json")) {
+    throw new Error("ListenBrainz returned a non-JSON response");
+  }
   const data = await res.json();
-  return Array.isArray(data?.payload?.listens) ? data.payload.listens : [];
+  if (!Array.isArray(data?.payload?.listens)) {
+    throw new Error("ListenBrainz response is missing its listens array");
+  }
+  return data.payload.listens;
+}
+
+const userPath = `/user/${encodeURIComponent(LISTENBRAINZ_USER)}`;
+
+async function tryFetchListens(path) {
+  try {
+    return await fetchListens(`${userPath}${path}`);
+  } catch (error) {
+    console.warn("ListenBrainz fetch failed:", error);
+    return null;
+  }
+}
+
+async function fetchSavedTracks() {
+  try {
+    const res = await fetch("/api/scrobbles?view=recent", {
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data?.tracks) ? data.tracks : [];
+  } catch (error) {
+    console.warn("Saved listens fetch failed:", error);
+    return [];
+  }
 }
 
 export async function fetchNowPlayingTrack() {
-  const playingNow = await fetchListens(`/user/${encodeURIComponent(LISTENBRAINZ_USER)}/playing-now`);
-  const current = mapListen(playingNow[0], true);
+  const playingNow = await tryFetchListens("/playing-now");
+  const current = mapListen(playingNow?.[0], true);
   if (current) return addFallbackCoverArt(current);
 
-  const recent = await fetchListens(`/user/${encodeURIComponent(LISTENBRAINZ_USER)}/listens?count=1`);
-  return addFallbackCoverArt(mapListen(recent[0], false));
+  const recent = await tryFetchListens("/listens?count=1");
+  const latest = mapListen(recent?.[0]);
+  if (latest) return addFallbackCoverArt(latest);
+  if (!playingNow || !recent) return (await fetchSavedTracks())[0] ?? null;
+  return null;
 }
 
 export async function fetchRecentTracks(limit = 11) {
   const safeLimit = Math.max(1, Math.min(100, Number(limit) || 11));
   const [playingNow, recent] = await Promise.all([
-    fetchListens(`/user/${encodeURIComponent(LISTENBRAINZ_USER)}/playing-now`),
-    fetchListens(`/user/${encodeURIComponent(LISTENBRAINZ_USER)}/listens?count=${safeLimit}`),
+    tryFetchListens("/playing-now"),
+    tryFetchListens(`/listens?count=${safeLimit}`),
   ]);
 
   const tracks = [];
-  const current = await addFallbackCoverArt(mapListen(playingNow[0], true));
+  const current = await addFallbackCoverArt(mapListen(playingNow?.[0], true));
   if (current) tracks.push(current);
 
-  tracks.push(...recent.map((listen) => mapListen(listen, false)).filter(Boolean));
+  const completed = recent?.map((listen) => mapListen(listen)).filter(Boolean) ?? [];
+  tracks.push(...(completed.length || (playingNow && recent) ? completed : await fetchSavedTracks()));
   return tracks.slice(0, safeLimit);
 }

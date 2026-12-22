@@ -142,6 +142,9 @@ async function fetchRecentTracks(afterUts) {
       headers: { "User-Agent": "room-portfolio-reflectiv/2.0" },
     });
     if (!res.ok) throw new Error(`ListenBrainz API error: ${res.status}`);
+    if (!res.headers.get("content-type")?.includes("application/json")) {
+      throw new Error("ListenBrainz returned a non-JSON response");
+    }
 
     const data = await res.json();
     const listens = Array.isArray(data?.payload?.listens) ? data.payload.listens : [];

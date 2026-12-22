@@ -2,6 +2,7 @@ import {
   fetchNowPlayingTrack,
   fetchRecentTracks,
 } from "../utils/listenBrainz.js";
+import { parseCsv } from "../utils/parseCsv.js";
 
 const WORLD_GEOJSON_URL = "https://raw.githubusercontent.com/holtzy/D3-graph-gallery/master/DATA/world.geojson";
 
@@ -319,61 +320,6 @@ function isMobileLayout() {
       .trim();
     if (!normalized) return "";
     return countryAliases[normalized] || normalized;
-  }
-
-  function parseCsv(text) {
-    const rows = [];
-    let row = [];
-    let cell = "";
-    let inQuotes = false;
-
-    for (let i = 0; i < text.length; i += 1) {
-      const char = text[i];
-      const next = text[i + 1];
-
-      if (char === '"') {
-        if (inQuotes && next === '"') {
-          cell += '"';
-          i += 1;
-        } else {
-          inQuotes = !inQuotes;
-        }
-        continue;
-      }
-
-      if (!inQuotes && char === ",") {
-        row.push(cell);
-        cell = "";
-        continue;
-      }
-
-      if (!inQuotes && (char === "\n" || char === "\r")) {
-        if (char === "\r" && next === "\n") i += 1;
-        row.push(cell);
-        if (row.some((c) => c !== "")) rows.push(row);
-        row = [];
-        cell = "";
-        continue;
-      }
-
-      cell += char;
-    }
-
-    if (cell.length || row.length) {
-      row.push(cell);
-      if (row.some((c) => c !== "")) rows.push(row);
-    }
-
-    if (!rows.length) return [];
-
-    const headers = rows[0].map((h) => h.trim());
-    return rows.slice(1).map((r) => {
-      const out = {};
-      headers.forEach((h, idx) => {
-        out[h] = (r[idx] || "").trim();
-      });
-      return out;
-    });
   }
 
   async function getNowPlayingTrack() {
@@ -2331,10 +2277,12 @@ function isMobileLayout() {
     const artPlaceholder = modal.querySelector(".nowplaying-art-placeholder");
     const titleEl = modal.querySelector(".nowplaying-title");
     const artistEl = modal.querySelector(".nowplaying-artist");
+    const statusEl = modal.querySelector(".nowplaying-status");
     const listEl = modal.querySelector(".nowplaying-recent-list");
 
     if (titleEl) titleEl.textContent = "loading...";
     if (artistEl) artistEl.textContent = "";
+    if (statusEl) statusEl.hidden = true;
     if (listEl) listEl.innerHTML = "<li>loading your recent listens...</li>";
 
     try {
@@ -2342,6 +2290,10 @@ function isMobileLayout() {
       const current = tracks[0];
       const previous = tracks.slice(1, 11);
 
+      if (statusEl && current) {
+        statusEl.textContent = current.isNowPlaying ? "currently listening to" : "last listened to";
+        statusEl.hidden = false;
+      }
       if (titleEl) titleEl.textContent = current?.title ? String(current.title).toLowerCase() : "not sure right now";
       if (artistEl) {
         artistEl.textContent = current?.artist
@@ -2365,9 +2317,11 @@ function isMobileLayout() {
         if (!previous.length) {
           listEl.innerHTML = "<li>no earlier tracks found.</li>";
         } else {
-          listEl.innerHTML = previous
-            .map((t) => `<li>${String(t.title).toLowerCase()} - ${String(t.artist).toLowerCase()}</li>`)
-            .join("");
+          listEl.replaceChildren(...previous.map((track) => {
+            const item = document.createElement("li");
+            item.textContent = `${track.title.toLowerCase()} - ${track.artist.toLowerCase()}`;
+            return item;
+          }));
         }
       }
     } catch (err) {
@@ -2388,11 +2342,15 @@ function isMobileLayout() {
   }
 
   function updateReflectivNowPlaying(modal, track) {
+    const labelEl = modal.querySelector(".rnw-label");
     const titleEl = modal.querySelector(".rnw-title");
     const artistEl = modal.querySelector(".rnw-artist");
     const albumEl = modal.querySelector(".rnw-album");
     const artEl = modal.querySelector(".rnw-art");
     const artPlaceholderEl = modal.querySelector(".rnw-art-placeholder");
+    if (labelEl) {
+      labelEl.textContent = track?.isNowPlaying ? "currently listening to" : "last listened to";
+    }
     if (titleEl) titleEl.textContent = track?.title || "not sure right now";
     if (artistEl) artistEl.textContent = track?.artist || "";
     if (albumEl) albumEl.textContent = track?.album ? `from ${track.album}` : "";

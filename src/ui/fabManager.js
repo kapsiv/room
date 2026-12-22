@@ -387,7 +387,8 @@ export function createFabManager({
         }
         if (!track || !track.title) return;
         const descriptor = track.artist || track.album || "";
-        nowPlayingText = `now playing: ${track.title}${descriptor ? ` - ${descriptor}` : ""}`;
+        const label = track.isNowPlaying ? "now playing" : "last listened to";
+        nowPlayingText = `${label}: ${track.title}${descriptor ? ` - ${descriptor}` : ""}`;
         nowPlayingPayload = track;
         nowPlayingActive = true;
         centerIconWrap.classList.add("fab-center-icon--nowplaying");
